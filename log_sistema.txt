@@ -1,0 +1,14 @@
+Executando: adsad (PID: 7d8b2)
+Executando: adsds (PID: 18ea8)
+Executando: ads (PID: 8f98c)
+Encerrado: PID 8f98c
+Encerrado: PID 18ea8
+Encerrado: PID 7d8b2
+Executando: asdsad (PID: 9ff0a)
+Executando: asd (PID: 1a762)
+Encerrado: PID 1a762
+Encerrado: PID 9ff0a
+Executando: asda (PID: 3b945)
+Encerrado: PID 3b945
+Executando: 123 (PID: 66b21)
+Encerrado: PID 66b21

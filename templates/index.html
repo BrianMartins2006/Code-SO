@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <title>Kernel Dashboard Final</title>
+    <style>
+        .log-shell { font-family: monospace; background: #1a1a1a; color: #00ff00; padding: 10px; height: 120px; overflow-y: auto; border-radius: 5px; font-size: 0.8rem; }
+        .card { border-radius: 12px; shadow: 0 4px 8px rgba(0,0,0,0.2); }
+        #ramText { display: block; margin-top: 5px; text-align: center; color: white; }
+    </style>
+</head>
+<body class="bg-dark text-light">
+    <div class="container py-5">
+        <h2 class="text-info mb-4">🖥️ Simulador de Sistema Operacional</h2>
+        
+        <div class="row g-4">
+            <div class="col-md-4">
+                <div class="card bg-secondary text-white p-3">
+                    <h5>User Apps / Shell</h5>
+                    <div class="mb-3">
+                        <input type="text" id="appNome" class="form-control mb-2" placeholder="Nome do App">
+                        <input type="number" id="appRam" class="form-control mb-2" placeholder="RAM (MB)">
+                        <button onclick="chamarKernel()" class="btn btn-info w-100 text-white fw-bold">Executar via API</button>
+                    </div>
+                </div>
+                <div class="mt-4">
+                    <h6>Gerenciamento de Arquivos (Logs HD)</h6>
+                    <div id="logs" class="log-shell"></div>
+                </div>
+            </div>
+
+            <div class="col-md-8">
+                <div class="card bg-dark border-info text-white p-3 mb-4">
+                    <h5>Status do Hardware</h5>
+                    <div class="row mt-3">
+                        <div class="col-6">
+                            <label>Uso de CPU</label>
+                            <div class="progress" style="height: 25px;">
+                                <div id="cpuBar" class="progress-bar progress-bar-striped progress-bar-animated bg-info" style="width: 0%">0%</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <label>Uso de RAM</label>
+                            <div class="progress" style="height: 25px;">
+                                <div id="ramBar" class="progress-bar bg-success" style="width: 0%">0%</div>
+                            </div>
+                            <small id="ramText" class="fw-bold">0 / 2048 MB</small>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card bg-secondary p-3 text-dark">
+                    <h5>Gerenciador de Processos (Kernel)</h5>
+                    <ul id="listaProc" class="list-group list-group-flush mt-2"></ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function atualizarDados() {
+            const resp = await fetch('/api/status');
+            const data = await resp.json();
+            
+            // --- RAM ---
+            const ramBar = document.getElementById('ramBar');
+            const ramText = document.getElementById('ramText');
+            const porcentagem = data.ram_porcentagem;
+
+            ramBar.style.width = porcentagem + "%";
+            ramBar.innerText = Math.round(porcentagem) + "%";
+            ramText.innerText = `${data.ram_usada} / ${data.ram_total} MB`;
+
+            if (porcentagem >= 95) {
+                ramBar.className = "progress-bar bg-danger progress-bar-striped progress-bar-animated";
+            } else if (porcentagem >= 85) {
+                ramBar.className = "progress-bar bg-warning text-dark fw-bold";
+                // Alerta automático se cruzar 85% no monitoramento
+                if (!window.alerta85Exibido) {
+                    Swal.fire({ toast: true, position: 'top-end', icon: 'warning', title: 'RAM acima de 85%', showConfirmButton: false, timer: 2500 });
+                    window.alerta85Exibido = true;
+                }
+            } else {
+                ramBar.className = "progress-bar bg-success";
+                window.alerta85Exibido = false; // Reseta o alerta se baixar
+            }
+
+            // --- CPU ---
+            const cpuBar = document.getElementById('cpuBar');
+            const cpuValor = data.cpu;
+            cpuBar.style.width = cpuValor + "%";
+            cpuBar.innerText = cpuValor + "%";
+
+            if (cpuValor >= 90) {
+                cpuBar.className = "progress-bar progress-bar-striped progress-bar-animated bg-danger";
+                cpuBar.parentElement.style.boxShadow = "0 0 15px #ff0000";
+                if (cpuValor === 100 && !window.cpuOverload) {
+                    Swal.fire({ icon: 'error', title: 'CPU em 100%!', text: 'Kernel sobrecarregado!', toast: true, position: 'top-end', showConfirmButton: false, timer: 3000 });
+                    window.cpuOverload = true;
+                }
+            } else {
+                cpuBar.className = "progress-bar progress-bar-striped progress-bar-animated bg-info";
+                cpuBar.parentElement.style.boxShadow = "none";
+                window.cpuOverload = false;
+            }
+
+            // --- PROCESSOS E LOGS ---
+            const lista = document.getElementById('listaProc');
+            lista.innerHTML = data.processos.map(p => 
+                `<li class="list-group-item d-flex justify-content-between align-items-center mb-1 rounded shadow-sm">
+                    <span><b>${p.nome}</b> <small class="text-muted">PID: ${p.id}</small></span>
+                    <button onclick="matarProcesso('${p.id}')" class="btn btn-sm btn-outline-danger">Encerrar</button>
+                </li>`
+            ).join('');
+
+            document.getElementById('logs').innerHTML = data.logs.map(l => `<div>> ${l}</div>`).reverse().join('');
+        }
+
+        async function chamarKernel() {
+            const nomeInput = document.getElementById('appNome');
+            const ramInput = document.getElementById('appRam');
+            
+            if (!nomeInput.value || !ramInput.value) {
+                Swal.fire('Atenção', 'Preencha o nome e a RAM!', 'warning');
+                return;
+            }
+
+            const response = await fetch('/api/executar', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({nome: nomeInput.value, ram: parseInt(ramInput.value)})
+            });
+
+            const resultado = await response.json();
+
+            if (resultado.status === "sucesso") {
+                if (resultado.alerta === "memoria_critica") {
+                    Swal.fire({ title: 'Memória Crítica!', text: 'Uso acima de 85%', icon: 'warning', toast: true, position: 'top-end', timer: 3000, showConfirmButton: false });
+                }
+                nomeInput.value = ""; 
+                ramInput.value = ""; 
+                nomeInput.focus();
+                await atualizarDados(); 
+            } else {
+                Swal.fire({ title: 'Erro de Alocação', text: resultado.msg, icon: 'error' });
+            }
+        }
+
+        async function matarProcesso(id) {
+            await fetch(`/api/finalizar/${id}`, { method: 'DELETE' });
+            await atualizarDados();
+        }
+
+        setInterval(atualizarDados, 2000);
+        atualizarDados();
+    </script>
+</body>
+</html>
